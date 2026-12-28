@@ -157,7 +157,8 @@ class ReverseGeocoder:
             include.extend(('natural', 'water', 'waterway'))
         return table.c.class_.in_(tuple(include))
 
-    def _street_or_poi_filter(self, t: SaFromClause, candidate_rank=None) -> Optional[SaColumn]:
+    def _street_or_poi_filter(self, t: SaFromClause,
+                              candidate_rank: int = None) -> Optional[SaColumn]:
         """ Return the filter for places that are acceptable as a result
             on street level for the requested layers, or None when no
             such places can be returned.
@@ -666,11 +667,12 @@ class ReverseGeocoder:
                 return result
             eligible = []
             for line in result.address_rows:
-                if line.isaddress and line.rank_address <= self.max_rank:
+                if line.isaddress and line.rank_address <= self.max_rank and line.place_id:
                     eligible.append(line)
             best = max(eligible, key=lambda line: line.rank_address, default=None)
             if best is None:
                 return result
-            return best
+            result = nres.create_from_placex_row(best.place_id)
+            return result
 
         return result
