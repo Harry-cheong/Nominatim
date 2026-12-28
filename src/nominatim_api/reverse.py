@@ -672,7 +672,7 @@ class ReverseGeocoder:
             best = max(eligible, key=lambda line: line.rank_address, default=None)
             if best is None:
                 return result
-            result = nres.create_from_placex_row(best.place_id)
+            result = nres.create_from_placex_row(best.place_id, nres.ReverseResult)
             return result
 
         return result
