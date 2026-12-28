@@ -639,6 +639,56 @@ class ReverseGeocoder:
         if row is not None:
             row_func = tmp_row_func
 
+        # Populate the addressline hierarchy
+        best = None
+        if self.max_rank < 26 and row is not None:
+            result = row_func(row, nres.ReverseResult)
+
+            result.distance = getattr(row,  'distance', 0)
+            if hasattr(row, 'bbox'):
+                result.bbox = Bbox.from_wkb(row.bbox)
+            await nres.add_result_details(self.conn, [result], self.params)
+
+            if result.address_rows is not None:
+                eligible = []
+                for line in result.address_rows:
+                    if line.isaddress and line.rank_address <= self.max_rank:
+                        eligible.append(line)
+                best = max(eligible, key=lambda line: line.rank_address, default=None)
+            else:
+                row = None
+
+        if best is not None:
+            if best.place_id is not None:
+                t = self.conn.t.placex
+                sql = _select_from_placex(t).where(t.c.place_id == best.place_id)
+
+                best_row = (await self.conn.execute(sql, self.bind_params)).one_or_none()
+                if best_row is not None:
+                    result = nres.create_from_placex_row(best_row, nres.ReverseResult)
+                    return result
+                else:
+                    row = None
+
+            else:
+                # For zoom levels 0 to 4, country results may not have a place_id.
+                if best.category == ('place', 'country')\
+                        and self.max_rank <= 4\
+                        and result.country_code:
+                    country_row, country_func = await self.lookup_country([result.country_code])
+                    if country_row is not None:
+                        result = country_func(country_row, nres.ReverseResult)
+                        result.distance = getattr(country_row, 'distance', 0)
+                        if hasattr(country_row, 'bbox'):
+                            result.bbox = Bbox.from_wkb(country_row.bbox)
+                    await nres.add_result_details(self.conn, [result], self.params)
+                    return result
+                else:
+                    row = None
+        else:
+            row = None
+
+        # Fallback
         if row is None:
             if self.restrict_to_country_areas:
                 ccodes = await self.lookup_country_codes()
@@ -661,24 +711,5 @@ class ReverseGeocoder:
         if hasattr(row, 'bbox'):
             result.bbox = Bbox.from_wkb(row.bbox)
         await nres.add_result_details(self.conn, [result], self.params)
-
-        if self.max_rank < 26:
-            if result.address_rows is None:
-                return result
-            eligible = []
-            for line in result.address_rows:
-                if line.isaddress and line.rank_address <= self.max_rank and line.place_id:
-                    eligible.append(line)
-            best = max(eligible, key=lambda line: line.rank_address, default=None)
-            if best is None:
-                return result
-
-            t = self.conn.t.placex
-            sql = _select_from_placex(t).where(t.c.place_id == best.place_id)
-
-            best_row = (await self.conn.execute(sql, self.bind_params)).one_or_none()
-            if best_row is not None:
-                result = nres.create_from_placex_row(best_row, nres.ReverseResult)
-                return result
 
         return result
