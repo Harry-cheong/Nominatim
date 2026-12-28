@@ -672,7 +672,13 @@ class ReverseGeocoder:
             best = max(eligible, key=lambda line: line.rank_address, default=None)
             if best is None:
                 return result
-            result = nres.create_from_placex_row(best.place_id, nres.ReverseResult)
-            return result
+
+            t = self.conn.t.placex
+            sql = _select_from_placex(t).where(t.c.place_id == best.place_id)
+
+            best_row = (await self.conn.execute(sql, self.bind_params)).one_or_none()
+            if best_row is not None:
+                result = nres.create_from_placex_row(best_row, nres.ReverseResult)
+                return result
 
         return result
