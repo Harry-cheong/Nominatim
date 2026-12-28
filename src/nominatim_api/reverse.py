@@ -658,35 +658,36 @@ class ReverseGeocoder:
             else:
                 row = None
 
-        if best is not None:
-            if best.place_id is not None:
-                t = self.conn.t.placex
-                sql = _select_from_placex(t).where(t.c.place_id == best.place_id)
+        if self.max_rank < 26:
+            if best is not None:
+                if best.place_id is not None:
+                    t = self.conn.t.placex
+                    sql = _select_from_placex(t).where(t.c.place_id == best.place_id)
 
-                best_row = (await self.conn.execute(sql, self.bind_params)).one_or_none()
-                if best_row is not None:
-                    result = nres.create_from_placex_row(best_row, nres.ReverseResult)
-                    return result
+                    best_row = (await self.conn.execute(sql, self.bind_params)).one_or_none()
+                    if best_row is not None:
+                        result = nres.create_from_placex_row(best_row, nres.ReverseResult)
+                        return result
+                    else:
+                        row = None
+
                 else:
-                    row = None
-
+                    # For zoom levels 0 to 4, country results may not have a place_id.
+                    if best.category == ('place', 'country')\
+                            and self.max_rank <= 4\
+                            and result.country_code:
+                        country_row, country_func = await self.lookup_country([result.country_code])
+                        if country_row is not None:
+                            result = country_func(country_row, nres.ReverseResult)
+                            result.distance = getattr(country_row, 'distance', 0)
+                            if hasattr(country_row, 'bbox'):
+                                result.bbox = Bbox.from_wkb(country_row.bbox)
+                        await nres.add_result_details(self.conn, [result], self.params)
+                        return result
+                    else:
+                        row = None
             else:
-                # For zoom levels 0 to 4, country results may not have a place_id.
-                if best.category == ('place', 'country')\
-                        and self.max_rank <= 4\
-                        and result.country_code:
-                    country_row, country_func = await self.lookup_country([result.country_code])
-                    if country_row is not None:
-                        result = country_func(country_row, nres.ReverseResult)
-                        result.distance = getattr(country_row, 'distance', 0)
-                        if hasattr(country_row, 'bbox'):
-                            result.bbox = Bbox.from_wkb(country_row.bbox)
-                    await nres.add_result_details(self.conn, [result], self.params)
-                    return result
-                else:
-                    row = None
-        else:
-            row = None
+                row = None
 
         # Fallback
         if row is None:
