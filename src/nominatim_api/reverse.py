@@ -158,7 +158,7 @@ class ReverseGeocoder:
         return table.c.class_.in_(tuple(include))
 
     def _street_or_poi_filter(self, t: SaFromClause,
-                              candidate_rank: int | None = None) -> Optional[SaColumn]:
+                              candidate_rank: Optional[int] = None) -> Optional[SaColumn]:
         """ Return the filter for places that are acceptable as a result
             on street level for the requested layers, or None when no
             such places can be returned.
