@@ -635,9 +635,10 @@ class ReverseGeocoder:
         row_func: RowFunc = nres.create_from_placex_row
 
         # Start with trying to find the closest object at rank >= 26
-        row, tmp_row_func = await self.lookup_street_poi()
-        if row is not None:
-            row_func = tmp_row_func
+        if not (self.max_rank <= 26 and self.has_feature_layers()):
+            row, tmp_row_func = await self.lookup_street_poi()
+            if row is not None:
+                row_func = tmp_row_func
 
         # Populate the addressline hierarchy
         best = None
